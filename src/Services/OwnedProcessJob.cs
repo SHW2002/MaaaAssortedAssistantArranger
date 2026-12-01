@@ -7,11 +7,11 @@ namespace Game_Daily_Routine_Launcher;
 
 // The job handle belongs only to this application. Closing it (also on a crash)
 // terminates the owned engine without touching an unrelated service or process.
-internal sealed class ProxyJob : SafeHandleZeroOrMinusOneIsInvalid
+internal sealed class OwnedProcessJob : SafeHandleZeroOrMinusOneIsInvalid
 {
-    private ProxyJob() : base(true) { }
+    private OwnedProcessJob() : base(true) { }
 
-    public static ProxyJob Create()
+    public static OwnedProcessJob Create()
     {
         var job = CreateJobObject(IntPtr.Zero, null);
         if (job.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -25,7 +25,7 @@ internal sealed class ProxyJob : SafeHandleZeroOrMinusOneIsInvalid
     public void Assign(Process process)
     {
         if (!AssignProcessToJobObject(this, process.Handle))
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "无法绑定 UDP 代理进程的退出清理，请检查外层沙箱或 Job 限制。");
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "无法绑定子进程的退出清理，请检查外层沙箱或 Job 限制。");
     }
 
     protected override bool ReleaseHandle() => CloseHandle(handle);
@@ -57,13 +57,13 @@ internal sealed class ProxyJob : SafeHandleZeroOrMinusOneIsInvalid
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern ProxyJob CreateJobObject(IntPtr attributes, string? name);
+    private static extern OwnedProcessJob CreateJobObject(IntPtr attributes, string? name);
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetInformationJobObject(ProxyJob job, int infoClass, ref ExtendedLimits info, int length);
+    private static extern bool SetInformationJobObject(OwnedProcessJob job, int infoClass, ref ExtendedLimits info, int length);
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool AssignProcessToJobObject(ProxyJob job, IntPtr process);
+    private static extern bool AssignProcessToJobObject(OwnedProcessJob job, IntPtr process);
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CloseHandle(IntPtr handle);

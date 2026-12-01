@@ -8,4 +8,9 @@ public sealed record WebhookRelayResult(
     bool Success,
     string Message,
     string? ForwardedUrl = null,
-    string? ForwardedBody = null);
+    string? ForwardedBody = null)
+{
+    internal int ResponseStatusCode { get; init; }
+    internal string? ResponseContentType { get; init; }
+    internal byte[]? ResponseBody { get; init; }
+}

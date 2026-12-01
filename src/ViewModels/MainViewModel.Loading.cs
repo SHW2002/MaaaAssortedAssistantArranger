@@ -116,13 +116,12 @@ public partial class MainViewModel
         DeepSeekModel = _appConfig.AiSummary.DeepSeek.Model;
         LoadDeepSeekProxyConfig(_appConfig.AiSummary.DeepSeek.Proxy);
         AiSystemPrompt = _appConfig.AiSummary.Common.SystemPrompt;
-        AiSummaryPrompt = string.IsNullOrWhiteSpace(_appConfig.AiSummary.Common.SummaryPrompt)
-            ? AiSummaryCommonConfig.DefaultSummaryPrompt
-            : _appConfig.AiSummary.Common.SummaryPrompt;
+        AiSummaryPrompt = AiSummaryCommonConfig.ResolveSummaryPrompt(_appConfig.AiSummary.Common.SummaryPrompt);
+        SelectedLocalAiModel = string.IsNullOrWhiteSpace(_appConfig.AiSummary.LocalModelFileName)
+            ? InstalledAiModels.FirstOrDefault()
+            : _appConfig.AiSummary.LocalModelFileName;
         AiTemperature = _appConfig.AiSummary.Common.Temperature;
         AiTimeoutSeconds = _appConfig.AiSummary.Common.TimeoutSeconds;
-        AiRequestRetryCount = _appConfig.AiSummary.Common.RequestRetryCount;
-        AiRequestRetryDelaySeconds = Math.Clamp(_appConfig.AiSummary.Common.RequestRetryDelaySeconds, 0, 86_400);
         AiStream = _appConfig.AiSummary.Common.Stream;
         RefreshSelectedAiProviderProperties();
     }

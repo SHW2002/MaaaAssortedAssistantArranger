@@ -38,10 +38,10 @@ Each task's **配置** button opens its settings:
 | Processes to close (**结束时关闭**) | Comma- or semicolon-separated names, with optional `.exe` suffixes. At task completion, timeout, or stop, MAAA closes the launched assistant if still running and all processes matching these names. Built-in tasks prefill their game or emulator. Clear the field to remove all additional targets. |
 | Delay | Milliseconds to wait before launching the task. |
 | Timeout | Maximum minutes to wait for the monitored process, or for the launched program when only additional cleanup is configured. The chain continues after a timeout or cleanup error. |
-| Log monitoring | Off by default. The inactivity window defaults to 10 minutes. Each external log received by the shared Webhook relay restarts the current task's window. If the window expires first, MAAA force-stops the task and continues the chain. |
+| Log monitoring | Off by default. The inactivity window defaults to 10 minutes. Each external log received at the current task's relay URL restarts its window. If the window expires first, MAAA force-stops the task and continues the chain. |
 | UDP proxy | Off by default. Game presets select target processes automatically; other tasks follow the monitored process. Optional exact `.exe` filenames override automatic selection. Configure an unauthenticated SOCKS5 endpoint. Administrator privileges and the Windows Packet Filter driver are required. |
 
-Log monitoring uses the existing Webhook relay address. Because the relay does not receive a task identifier, incoming logs during a run count toward the currently running task. With the monitored process field blank, MAAA waits for the launched process to exit when log monitoring or additional cleanup is configured. Otherwise it completes the task after launch. For a URI that opens an existing assistant instance, set a monitored process to track completion and include the assistant's process name in the cleanup list if it should close.
+With the monitored process field blank, MAAA waits for the launched process to exit when log monitoring or additional cleanup is configured. Otherwise it completes the task after launch. For a URI that opens an existing assistant instance, set a monitored process to track completion and include the assistant's process name in the cleanup list if it should close.
 
 Only enabled tasks participate in a chain. When the queue finishes, notification and summary settings apply even if the final task timed out or was terminated. Automatic shutdown still requires all tasks to succeed.
 
@@ -57,7 +57,15 @@ Audio, brightness, and shutdown can be limited to automatic runs. Brightness con
 
 Webhook requests use the configured JSON template; `__TIME__` and `__CONTENT__` expand to the log time and content. You can filter notification categories or send only the final AI summary. The webhook relay listens on its configured port (default `5058`), records requests, and forwards them to the configured original URL.
 
-AI settings include provider, API key and URL, model, prompts, thinking, temperature, streaming, timeout, retry count, and retry delay. HTTP proxy settings belong to the selected provider; disabling a provider's proxy forces a direct connection for that provider. Use the UI tests to validate credentials and prompts, including the most recent saved prompt log.
+After enabling the relay, use **复制任务中转地址** (Copy task relay URL) in each task's settings and paste the URL into that assistant's webhook settings. The URL identifies the task for AI summaries and log monitoring. Requests to the older shared URL still appear in the run log and are forwarded.
+
+MAAA requests a completion status separately for each task in the finished queue, with only one AI request in flight at a time. Each task gets up to 10 retries with 15 seconds between attempts. MAAA adds the task names and measured durations to a single report in queue order and flags tasks that received no usable AI result.
+
+AI settings include provider, API key and URL, model, prompts, thinking, temperature, streaming, and per-request timeout. HTTP proxy settings belong to the selected provider. The latest-log test replays the most recent saved set of task prompts using the current settings.
+
+For local inference, place the Windows llama.cpp release and its required DLLs in `components/llama.cpp/` beside MAAA and put GGUF model files in `models/`. Restart MAAA to refresh the model list, then select **本地模型** (Local model) and choose a GGUF file. MAAA uses the local engine on loopback with a 32K context, loads the selected model once per report, and frees it after the report completes. Local task summaries use deterministic sampling.
+
+When a custom summary prompt specifies a reply format with both **完成情况** (completion state) and **详细信息** (details), MAAA renders the state with an emoji and lists confirmed successes and failures, two items per line. It pads the left column so the `|` separators align as closely as the display font allows. Each task's duration appears on a separate line below its name.
 
 ### Logs
 

@@ -7,7 +7,6 @@ public partial class TaskChainRunner : IDisposable
     private readonly IUdpProxyService _udpProxy;
     private CancellationTokenSource? _cts;
     private TaskCompletionSource? _completion;
-    private TaskLogWatchdog? _logWatchdog;
     private bool _disposed;
 
     public Action<IReadOnlyList<GameTaskConfig>>? ValidateTasks { get; init; }
@@ -36,6 +35,7 @@ public partial class TaskChainRunner : IDisposable
         _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         IsRunning = true;
         ReachedEnd = false;
+        TaskRuns = [];
         var reachedEnd = false;
         var failed = false;
         try
@@ -51,7 +51,9 @@ public partial class TaskChainRunner : IDisposable
             foreach (var task in tasks.Where(task => task.Enabled))
             {
                 _cts.Token.ThrowIfCancellationRequested();
-                if (!await RunSingleTaskAsync(task, _cts.Token)) failed = true;
+                var state = await RunSingleTaskAsync(task, _cts.Token);
+                CompleteTaskRun(state);
+                if (state != TaskState.Completed) failed = true;
             }
             reachedEnd = true;
         }
@@ -78,6 +80,7 @@ public partial class TaskChainRunner : IDisposable
             }
             finally
             {
+                FinishTaskRuns();
                 ReachedEnd = reachedEnd && !_cts.IsCancellationRequested;
                 IsRunning = false;
                 _completion.TrySetResult();
@@ -97,10 +100,6 @@ public partial class TaskChainRunner : IDisposable
         Stop();
         if (_completion is not null) await _completion.Task;
     }
-
-    private void Log(string message) => LogMessage?.Invoke(message);
-
-    internal void ReportTaskLog() => Volatile.Read(ref _logWatchdog)?.ReportActivity();
 
     public void Dispose()
     {

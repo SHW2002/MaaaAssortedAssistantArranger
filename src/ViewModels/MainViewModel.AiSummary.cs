@@ -1,6 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using System.Text;
 
 namespace Game_Daily_Routine_Launcher;
 
@@ -63,7 +62,7 @@ public partial class MainViewModel
         }
     }
 
-    private async Task GenerateAndLogAiSummaryAsync(bool isAutoRunExecution)
+    private async Task GenerateAndLogAiSummaryAsync(bool isAutoRunExecution, IReadOnlyList<TaskRunResult> runs)
     {
         var skipReason = GetAiSummarySkipReason(isAutoRunExecution);
         if (skipReason != null)
@@ -72,31 +71,28 @@ public partial class MainViewModel
             return;
         }
 
-        var config = BuildAiSummaryConfig();
-        var prompt = BuildSummaryPrompt(config.Common.SummaryPrompt);
-        if (string.IsNullOrWhiteSpace(prompt))
+        if (runs.Count == 0)
             return;
 
+        var config = BuildAiSummaryConfig();
+        var tasks = runs.Select(AiTaskSummaryInput.FromRun).ToArray();
         try
         {
-            await _aiPromptLogService.WriteAsync(prompt);
+            await _aiPromptLogService.WriteAsync(tasks, config.Common.SummaryPrompt);
             RefreshRecentAiSummaryPromptLogAvailability();
-            var summary = await GenerateAiSummaryInBackgroundAsync(config, prompt, Math.Max(config.Common.TimeoutSeconds, 1));
-            if (string.IsNullOrWhiteSpace(summary))
-            {
-                await LogFinalAiSummaryAsync("AI 总结返回为空。");
-                return;
-            }
-
-            await LogFinalAiSummaryAsync($"AI总结：{summary.Trim()}");
-        }
-        catch (OperationCanceledException)
-        {
-            await LogFinalAiSummaryAsync($"AI 总结超时：服务器 {Math.Max(config.Common.TimeoutSeconds, 1)} 秒内未回应。");
         }
         catch (Exception ex)
         {
-            await LogFinalAiSummaryAsync($"AI 总结失败：{ex.Message}");
+            AddLog($"AI 总结提示日志保存失败：{ex.Message}", pushWebhook: false);
+        }
+
+        try
+        {
+            var (report, _) = await GenerateTaskSummaryReportAsync(config, tasks, config.Common.TimeoutSeconds);
+            await LogFinalAiSummaryAsync($"AI总结：\n{report}");
+        }
+        catch (OperationCanceledException) when (_isCleaningUp)
+        {
         }
     }
 
@@ -105,16 +101,13 @@ public partial class MainViewModel
         return new AiSummaryConfig
         {
             Provider = AiSummaryEnabled ? SelectedAiSummaryProvider : AiSummaryProviderType.Off,
+            LocalModelFileName = SelectedLocalAiModel ?? string.Empty,
             Common = new AiSummaryCommonConfig
             {
                 SystemPrompt = AiSystemPrompt,
-                SummaryPrompt = string.IsNullOrWhiteSpace(AiSummaryPrompt)
-                    ? AiSummaryCommonConfig.DefaultSummaryPrompt
-                    : AiSummaryPrompt,
+                SummaryPrompt = AiSummaryCommonConfig.ResolveSummaryPrompt(AiSummaryPrompt),
                 Temperature = AiTemperature,
                 TimeoutSeconds = Math.Max(AiTimeoutSeconds, 1),
-                RequestRetryCount = Math.Max(AiRequestRetryCount, 0),
-                RequestRetryDelaySeconds = Math.Clamp(AiRequestRetryDelaySeconds, 0, 86_400),
                 Stream = AiStream
             },
             ZhipuAi = new ZhipuAiSummaryConfig
@@ -184,43 +177,5 @@ public partial class MainViewModel
             return "AI 智能总结当前平台不受支持。";
 
         return null;
-    }
-
-    private string BuildSummaryPrompt(string summaryPrompt)
-    {
-        var today = DateTime.Today;
-        var builder = new StringBuilder();
-
-        builder.AppendLine(string.IsNullOrWhiteSpace(summaryPrompt)
-            ? AiSummaryCommonConfig.DefaultSummaryPrompt
-            : summaryPrompt.TrimEnd());
-        builder.AppendLine();
-        builder.AppendLine("任务最终状态：");
-        foreach (var task in Tasks)
-            builder.AppendLine($"[{task.Id}] {task.Name}：{GetTaskStateLabel(task.State)}");
-
-        builder.AppendLine();
-        builder.AppendLine("今日运行日志：");
-        foreach (var entry in LogEntries.Where(x => x.Timestamp.Date == today))
-            builder.AppendLine(AiSummaryPromptLogFormatter.Format(entry));
-
-        return builder.ToString();
-    }
-
-    private static string GetTaskStateLabel(TaskState state)
-    {
-        return state switch
-        {
-            TaskState.Idle => "待机",
-            TaskState.Launching => "启动中",
-            TaskState.Running => "运行中",
-            TaskState.MonitoringWaitStart => "等待启动监控",
-            TaskState.MonitoringWaitStop => "等待结束监控",
-            TaskState.Completed => "已完成",
-            TaskState.TimedOut => "已超时",
-            TaskState.Terminated => "已终止",
-            TaskState.Error => "出错",
-            _ => "未知"
-        };
     }
 }

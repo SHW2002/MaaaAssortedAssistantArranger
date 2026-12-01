@@ -6,11 +6,11 @@ namespace Game_Daily_Routine_Launcher.Tests;
 public sealed class AiSummaryConfigTests
 {
     [Fact]
-    public void RetryDelayDefaultsToThirtySeconds()
+    public void SavedDefaultSummaryPromptUpgradesWithoutChangingCustomPrompts()
     {
-        var common = new AiSummaryCommonConfig();
-
-        Assert.Equal(30, common.RequestRetryDelaySeconds);
+        const string legacy = "你需要根据下面的运行日志，简单总结每条任务完成情况。\r\n请使用简洁中文输出，逐条列出任务结论。每条任务须分析任务内容, 说明是完美完成还是有未完成的项.";
+        Assert.Equal(AiSummaryCommonConfig.DefaultSummaryPrompt, AiSummaryCommonConfig.ResolveSummaryPrompt(legacy));
+        Assert.Equal("按自定义条件判断", AiSummaryCommonConfig.ResolveSummaryPrompt("按自定义条件判断"));
     }
 
     [Fact]

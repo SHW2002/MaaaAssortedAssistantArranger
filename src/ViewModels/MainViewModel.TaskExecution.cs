@@ -69,7 +69,7 @@ public partial class MainViewModel
         if (RestoreVolumeOnCompletion || RestoreBrightnessOnCompletion)
             await RestoreConfiguredStateAsync();
 
-        await PublishChainResultAsync(reachedEnd, completed, autoSummaryRequested);
+        await PublishChainResultAsync(reachedEnd, completed, autoSummaryRequested, runner.TaskRuns);
 
         if (completed && ShutdownOnComplete && (!ShutdownOnlyOnAutoRun || autoSummaryRequested))
         {
@@ -78,7 +78,8 @@ public partial class MainViewModel
         }
     }
 
-    private async Task PublishChainResultAsync(bool reachedEnd, bool completed, bool autoSummaryRequested)
+    private async Task PublishChainResultAsync(
+        bool reachedEnd, bool completed, bool autoSummaryRequested, IReadOnlyList<TaskRunResult> runs)
     {
         if (!reachedEnd)
         {
@@ -88,7 +89,7 @@ public partial class MainViewModel
 
         var resultPush = AppendLog(CreateLogEntry(completed ? "任务链执行完成。" : "任务链执行结束，部分任务未成功。"));
         if (AiSummaryEnabled)
-            await GenerateAndLogAiSummaryAsync(autoSummaryRequested);
+            await GenerateAndLogAiSummaryAsync(autoSummaryRequested, runs);
         else if (WebhookOnlyPushAiSummary)
             await PushFinalAiSummaryWebhookAsync("未开启AI总结服务", null);
 
@@ -147,7 +148,7 @@ public partial class MainViewModel
             IsRunning = false;
         }
 
-        if (runner.ReachedEnd && taskVm.State is TaskState.TimedOut or TaskState.Terminated)
-            await PublishChainResultAsync(reachedEnd: true, completed: false, autoSummaryRequested: false);
+        if (runner.ReachedEnd && runner.TaskRuns is [{ State: TaskState.TimedOut or TaskState.Terminated }])
+            await PublishChainResultAsync(reachedEnd: true, completed: false, autoSummaryRequested: false, runner.TaskRuns);
     }
 }

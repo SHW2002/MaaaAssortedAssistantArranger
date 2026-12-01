@@ -7,14 +7,14 @@ namespace Game_Daily_Routine_Launcher;
 internal sealed class BuiltinUdpProxySession : IUdpProxySession
 {
     private readonly Process _process;
-    private readonly ProxyJob _job;
+    private readonly OwnedProcessJob _job;
     private readonly object _gate = new();
     private readonly StringBuilder _diagnostics = new();
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? _disposeTask;
     public Task Exited { get; }
 
-    private BuiltinUdpProxySession(Process process, ProxyJob job)
+    private BuiltinUdpProxySession(Process process, OwnedProcessJob job)
     {
         _process = process;
         _job = job;
@@ -36,7 +36,7 @@ internal sealed class BuiltinUdpProxySession : IUdpProxySession
 
     public static BuiltinUdpProxySession Start(IReadOnlyList<string> arguments)
     {
-        var job = ProxyJob.Create();
+        var job = OwnedProcessJob.Create();
         var process = new Process
         {
             StartInfo = new ProcessStartInfo(UdpProxyPaths.EngineExecutable)

@@ -8,7 +8,7 @@ public class TaskLogMonitoringTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SharedLogsResetTheCurrentDeadlineAndTerminationDrainsTheQueue(bool hasNextTask)
+    public async Task OnlyCurrentTaskLogsResetTheDeadlineAndTerminationDrainsTheQueue(bool hasNextTask)
     {
         var clock = new ManualClock();
         var fake = new TaskFakes();
@@ -21,8 +21,10 @@ public class TaskLogMonitoringTests
 
         var run = runner.RunChainAsync(tasks, false);
         clock.Advance(TimeSpan.FromMinutes(9));
-        runner.ReportTaskLog();
+        runner.ReportTaskLog("task", "current");
         clock.Advance(TimeSpan.FromMinutes(9));
+        runner.ReportTaskLog(null, "shared");
+        runner.ReportTaskLog("next", "different");
         Assert.False(run.IsCompleted);
         clock.Advance(TimeSpan.FromMinutes(1));
 
@@ -31,6 +33,38 @@ public class TaskLogMonitoringTests
         Assert.Contains(("task", "Terminated"), states);
         Assert.DoesNotContain(("task", "Completed"), states);
         Assert.Equal(hasNextTask ? ["launch", "terminate", "launch"] : new[] { "launch", "terminate" }, fake.Events);
+    }
+
+    [Fact]
+    public async Task LateRelayLogsKeepTheirSourceAndEachPromptUsesItsOwnRun()
+    {
+        var clock = new ManualClock();
+        var fake = new TaskFakes();
+        using var runner = new TaskChainRunner(new AudioService(), udpProxy: fake, processes: fake) { Clock = clock };
+        var run = runner.RunChainAsync([
+            new GameTaskConfig { Id = "first", Name = "第一项" },
+            new GameTaskConfig { Id = "disabled", Name = "禁用项", Enabled = false },
+            new GameTaskConfig { Id = "second", Name = "第二项", LogMonitoringEnabled = true }
+        ], false);
+
+        clock.Advance(TimeSpan.FromSeconds(23));
+        runner.ReportTaskLog("first", "first-late");
+        runner.ReportTaskLog("second", "second-current");
+        runner.ReportTaskLog(null, "anonymous-log");
+        fake.ProcessExit.SetResult();
+
+        Assert.True(await run.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(["first", "second"], runner.TaskRuns.Select(result => result.Id));
+        Assert.Equal(TimeSpan.FromSeconds(23), runner.TaskRuns[1].Duration);
+        var firstPrompt = AiTaskSummaryInput.FromRun(runner.TaskRuns[0]).BuildPrompt("按状态判断");
+        var secondPrompt = AiTaskSummaryInput.FromRun(runner.TaskRuns[1]).BuildPrompt("按状态判断");
+        Assert.Contains("第一项 已完成", firstPrompt);
+        Assert.Contains("first-late", firstPrompt);
+        Assert.DoesNotContain("second-current", firstPrompt);
+        Assert.Contains("第二项 已完成", secondPrompt);
+        Assert.Contains("second-current", secondPrompt);
+        Assert.DoesNotContain("first-late", secondPrompt);
+        Assert.DoesNotContain("anonymous-log", secondPrompt);
     }
 
     [Fact]

@@ -5,5 +5,6 @@ public enum AiSummaryProviderType
     Off = 0,
     ZhipuAi = 1,
     ChatGpt = 2,
-    DeepSeek = 3
+    DeepSeek = 3,
+    Local = 4
 }

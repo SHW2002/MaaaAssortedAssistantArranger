@@ -40,10 +40,6 @@ public sealed class ZhipuAiSummaryConfig : AiSummaryProviderConfig
     public int? LegacyTimeoutSeconds { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonPropertyName("requestRetryCount")]
-    public int? LegacyRequestRetryCount { get; set; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("stream")]
     public bool? LegacyStream { get; set; }
 
@@ -53,7 +49,6 @@ public sealed class ZhipuAiSummaryConfig : AiSummaryProviderConfig
         LegacySummaryPrompt is not null ||
         LegacyTemperature.HasValue ||
         LegacyTimeoutSeconds.HasValue ||
-        LegacyRequestRetryCount.HasValue ||
         LegacyStream.HasValue;
 
     public void ClearLegacyCommonConfig()
@@ -62,7 +57,6 @@ public sealed class ZhipuAiSummaryConfig : AiSummaryProviderConfig
         LegacySummaryPrompt = null;
         LegacyTemperature = null;
         LegacyTimeoutSeconds = null;
-        LegacyRequestRetryCount = null;
         LegacyStream = null;
     }
 }

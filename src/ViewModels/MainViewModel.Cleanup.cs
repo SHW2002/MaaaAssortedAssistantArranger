@@ -12,6 +12,8 @@ public partial class MainViewModel
         _startupTwinkleTrayTimer.Stop();
         IsSchedulePolling = false;
 
+        await _aiSummaryService.StopAsync();
+
         if (_udpPreparationTask is not null)
         {
             try { await _udpPreparationTask; }

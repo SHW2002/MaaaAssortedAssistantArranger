@@ -18,7 +18,7 @@ public sealed class WebhookRelayService : IDisposable
 
     public bool IsRunning => _host is not null;
     public int Port { get; private set; }
-    internal event Action? TaskLogReceived;
+    internal event Action<string?, string>? TaskLogReceived;
 
     public async Task<WebhookRelayResult> StartAsync(int port, string sourceUrl, Func<string, string?, Task>? logAsync = null)
     {
@@ -119,23 +119,23 @@ public sealed class WebhookRelayService : IDisposable
                 return;
             }
 
-            if (!route.Matches(context.Request))
+            if (!route.TryMap(context.Request, out var url, out var taskId))
             {
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                 await context.Response.WriteAsync("Request path does not match configured source url.");
                 return;
             }
 
-            var url = route.BuildForwardUrl(context.Request);
             using var reader = new StreamReader(context.Request.Body, Encoding.UTF8);
             var forwardedBody = await reader.ReadToEndAsync();
 
             if (!string.IsNullOrWhiteSpace(forwardedBody))
-                TaskLogReceived?.Invoke();
-            await logAsync($"Webhook 中转接收：url={url}", forwardedBody);
+                TaskLogReceived?.Invoke(taskId, forwardedBody);
+            var source = taskId is null ? "未标记任务" : $"任务 {taskId}";
+            await logAsync($"Webhook 中转接收（{source}）：url={url}", forwardedBody);
             await logAsync("Webhook 中转已根据原请求 URL 映射真实地址，并原样转发请求 Body。", forwardedBody);
 
-            var result = await ForwardAsync(url, forwardedBody);
+            var result = await ForwardAsync(url, forwardedBody, preserveResponse: taskId is not null);
             await logAsync(result.Message, BuildForwardLogBody(result));
 
             if (!result.Success)
@@ -145,7 +145,16 @@ public sealed class WebhookRelayService : IDisposable
                 return;
             }
 
-            await context.Response.WriteAsync("OK");
+            if (result.ResponseBody is null)
+            {
+                await context.Response.WriteAsync("OK");
+                return;
+            }
+
+            context.Response.StatusCode = result.ResponseStatusCode;
+            context.Response.ContentType = result.ResponseContentType;
+            if (result.ResponseBody.Length > 0)
+                await context.Response.Body.WriteAsync(result.ResponseBody, context.RequestAborted);
         }
         catch (Exception ex)
         {
@@ -159,7 +168,7 @@ public sealed class WebhookRelayService : IDisposable
         }
     }
 
-    private async Task<WebhookRelayResult> ForwardAsync(string url, string bodyText)
+    private async Task<WebhookRelayResult> ForwardAsync(string url, string bodyText, bool preserveResponse)
     {
         try
         {
@@ -169,13 +178,22 @@ public sealed class WebhookRelayService : IDisposable
             };
 
             using var response = await _httpClient.SendAsync(request);
-            return new WebhookRelayResult(
+            var result = new WebhookRelayResult(
                 response.IsSuccessStatusCode,
                 response.IsSuccessStatusCode
                     ? $"Webhook 中转转发成功：url={url}，状态 {response.StatusCode}。"
                     : $"Webhook 中转转发失败：url={url}，状态 {response.StatusCode}。",
                 url,
                 bodyText);
+            if (!preserveResponse || !result.Success)
+                return result;
+
+            return result with
+            {
+                ResponseStatusCode = (int)response.StatusCode,
+                ResponseContentType = response.Content.Headers.ContentType?.ToString(),
+                ResponseBody = await response.Content.ReadAsByteArrayAsync()
+            };
         }
         catch (Exception ex)
         {
@@ -207,35 +225,4 @@ public sealed class WebhookRelayService : IDisposable
         _httpClient.Dispose();
         _gate.Dispose();
     }
-}
-
-public sealed record WebhookRelayRoute(string ForwardBaseUrl, string LocalPath)
-{
-    public static bool TryCreate(string sourceUrl, out WebhookRelayRoute route, out string error)
-    {
-        route = new WebhookRelayRoute(string.Empty, string.Empty);
-        error = string.Empty;
-
-        if (string.IsNullOrWhiteSpace(sourceUrl))
-        {
-            error = "未配置原请求 URL。";
-            return false;
-        }
-
-        if (!Uri.TryCreate(sourceUrl, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-        {
-            error = "原请求 URL 必须是有效的 HTTP 或 HTTPS 地址。";
-            return false;
-        }
-
-        route = new WebhookRelayRoute($"{uri.Scheme}://{uri.Authority}", uri.AbsolutePath);
-        return true;
-    }
-
-    public bool Matches(HttpRequest request)
-        => request.Path.Equals(LocalPath, StringComparison.OrdinalIgnoreCase);
-
-    public string BuildForwardUrl(HttpRequest request)
-        => $"{ForwardBaseUrl}{request.Path}{request.QueryString}";
 }

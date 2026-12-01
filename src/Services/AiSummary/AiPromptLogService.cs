@@ -1,5 +1,8 @@
 using System.IO;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Game_Daily_Routine_Launcher;
 
@@ -9,52 +12,51 @@ public sealed class AiPromptLogService
     private const string FilePrefix = "aiprompt-";
     private const string LegacyFileName = "aiprompt.log";
     private const string TimestampFormat = "yyyyMMdd-HHmmss-fff";
-    private readonly string _logDir = RuntimeLogService.LogDirectory;
-
-    public async Task WriteAsync(string prompt, CancellationToken cancellationToken = default)
+    private const string TaskFileSuffix = "-tasks.log";
+    private static readonly JsonSerializerOptions JsonOptions = new()
     {
-        if (string.IsNullOrWhiteSpace(prompt))
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() }
+    };
+    private readonly string _logDir;
+
+    public AiPromptLogService() : this(RuntimeLogService.LogDirectory) { }
+
+    internal AiPromptLogService(string logDir) => _logDir = logDir;
+
+    internal async Task WriteAsync(
+        IReadOnlyList<AiTaskSummaryInput> tasks, string summaryPrompt, CancellationToken cancellationToken = default)
+    {
+        if (tasks.Count == 0)
             return;
 
         Directory.CreateDirectory(_logDir);
-
-        var filePath = CreateLogFilePath();
-
-        var builder = new StringBuilder();
-        builder.AppendLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}]");
-        builder.AppendLine(prompt.TrimEnd());
-
-        await File.WriteAllTextAsync(filePath, builder.ToString(), Encoding.UTF8, cancellationToken);
+        var filePath = Path.Combine(_logDir, $"{FilePrefix}{DateTime.Now.ToString(TimestampFormat)}-{Guid.NewGuid():N}{TaskFileSuffix}");
+        var temporaryPath = filePath + ".tmp";
+        try
+        {
+            var content = JsonSerializer.Serialize(new TaskPromptLog(summaryPrompt, tasks), JsonOptions);
+            await File.WriteAllTextAsync(temporaryPath, content, Encoding.UTF8, cancellationToken);
+            File.Move(temporaryPath, filePath);
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
+        }
         PruneExpiredPromptLogs();
     }
 
     public bool HasAvailablePromptLog() => GetLatestPromptLogPath() != null;
 
-    public async Task<string?> ReadLatestPromptAsync(CancellationToken cancellationToken = default)
+    internal async Task<IReadOnlyList<AiTaskSummaryInput>> ReadLatestTasksAsync(CancellationToken cancellationToken = default)
     {
         var filePath = GetLatestPromptLogPath();
-        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
-            return null;
+        if (filePath is null || !File.Exists(filePath))
+            return [];
 
         var content = await File.ReadAllTextAsync(filePath, Encoding.UTF8, cancellationToken);
-        return ExtractPromptContent(content);
-    }
-
-    private string CreateLogFilePath()
-    {
-        var timestamp = DateTime.Now.ToString(TimestampFormat);
-        var path = Path.Combine(_logDir, $"{FilePrefix}{timestamp}.log");
-        if (!File.Exists(path))
-            return path;
-
-        for (var index = 1; index < 1000; index++)
-        {
-            path = Path.Combine(_logDir, $"{FilePrefix}{timestamp}-{index}.log");
-            if (!File.Exists(path))
-                return path;
-        }
-
-        return Path.Combine(_logDir, $"{FilePrefix}{timestamp}-{Guid.NewGuid():N}.log");
+        return JsonSerializer.Deserialize<TaskPromptLog>(content, JsonOptions)?.Tasks ?? [];
     }
 
     private string? GetLatestPromptLogPath()
@@ -62,10 +64,9 @@ public sealed class AiPromptLogService
         if (!Directory.Exists(_logDir))
             return null;
 
-        return Directory.EnumerateFiles(_logDir, $"{FilePrefix}*.log")
-            .Concat(Directory.EnumerateFiles(_logDir, LegacyFileName))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+        return Directory.EnumerateFiles(_logDir, $"{FilePrefix}*{TaskFileSuffix}")
             .OrderByDescending(GetLogTimestamp)
+            .ThenByDescending(File.GetLastWriteTimeUtc)
             .FirstOrDefault();
     }
 
@@ -76,13 +77,11 @@ public sealed class AiPromptLogService
             var cutoff = DateTime.Now.AddDays(-RetentionDays);
             var files = Directory.EnumerateFiles(_logDir, $"{FilePrefix}*.log")
                 .Concat(Directory.EnumerateFiles(_logDir, LegacyFileName))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Select(path => (Path: path, Timestamp: GetLogTimestamp(path)))
-                .Where(x => x.Timestamp < cutoff)
+                .Where(path => GetLogTimestamp(path) < cutoff)
                 .ToList();
 
-            foreach (var item in files)
-                File.Delete(item.Path);
+            foreach (var path in files)
+                File.Delete(path);
         }
         catch (Exception ex)
         {
@@ -104,23 +103,5 @@ public sealed class AiPromptLogService
         return File.GetLastWriteTime(path);
     }
 
-    private static string? ExtractPromptContent(string content)
-    {
-        if (string.IsNullOrWhiteSpace(content))
-            return null;
-
-        using var reader = new StringReader(content);
-        var firstLine = reader.ReadLine();
-        var remaining = reader.ReadToEnd().Trim();
-
-        if (!string.IsNullOrWhiteSpace(remaining) &&
-            !string.IsNullOrWhiteSpace(firstLine) &&
-            firstLine.StartsWith('[') &&
-            firstLine.EndsWith(']'))
-        {
-            return remaining;
-        }
-
-        return content.Trim();
-    }
+    private sealed record TaskPromptLog(string SummaryPrompt, IReadOnlyList<AiTaskSummaryInput> Tasks);
 }

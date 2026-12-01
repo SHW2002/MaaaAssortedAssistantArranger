@@ -1,4 +1,3 @@
-using System.IO;
 using CommunityToolkit.Mvvm.Input;
 
 namespace Game_Daily_Routine_Launcher;
@@ -23,35 +22,19 @@ public partial class MainViewModel
 
         try
         {
-            var prompt = await BuildPromptFromRecentLogAsync();
-            if (string.IsNullOrWhiteSpace(prompt))
+            var tasks = await _aiPromptLogService.ReadLatestTasksAsync();
+            if (tasks.Count == 0)
             {
-                HasRecentAiSummaryPromptLog = false;
-                AiSummaryTestStatus = "测试失败：没有可用的最近日志。";
-                AddLog("AI 最近日志测试失败：没有可用的最近日志。");
+                AiSummaryTestStatus = "测试失败：没有可用的任务提示日志。";
+                AddLog("AI 最近日志测试失败：没有可用的任务提示日志。");
                 return;
             }
 
             var config = BuildAiSummaryConfig();
-            var requestBody = _aiSummaryService.BuildRequestBodyJson(config, prompt);
-            AddLog($"使用最近日志测试内容已发送: {prompt}", pushWebhook: false);
-            AddLog($"AI 最近日志测试请求体:\n{requestBody}", pushWebhook: false);
-
-            var summary = await GenerateAiSummaryInBackgroundAsync(config, prompt, 60);
-            if (string.IsNullOrWhiteSpace(summary))
-            {
-                AiSummaryTestStatus = "测试成功：服务器已回应，但未返回内容。";
-                await LogFinalAiSummaryAsync("AI 最近日志测试完成，但未返回内容。");
-                return;
-            }
-
-            AiSummaryTestStatus = "测试成功：服务器已回应。";
-            await LogFinalAiSummaryAsync($"AI 最近日志测试结果：{summary.Trim()}");
-        }
-        catch (OperationCanceledException)
-        {
-            AiSummaryTestStatus = "测试超时：服务器 60 秒内未回应。";
-            AddLog("AI 最近日志测试超时：服务器 60 秒内未回应。");
+            var timeoutSeconds = config.Provider == AiSummaryProviderType.Local ? config.Common.TimeoutSeconds : 60;
+            var (report, resultCount) = await GenerateTaskSummaryReportAsync(config, tasks, timeoutSeconds);
+            AiSummaryTestStatus = $"测试完成：{resultCount}/{tasks.Count} 个任务获得 AI 结果。";
+            await LogFinalAiSummaryAsync($"AI 最近日志测试结果：\n{report}");
         }
         catch (Exception ex)
         {
@@ -68,41 +51,5 @@ public partial class MainViewModel
     private void RefreshRecentAiSummaryPromptLogAvailability()
     {
         HasRecentAiSummaryPromptLog = _aiPromptLogService.HasAvailablePromptLog();
-    }
-
-    private async Task<string?> BuildPromptFromRecentLogAsync()
-    {
-        var latestPrompt = await _aiPromptLogService.ReadLatestPromptAsync();
-        if (string.IsNullOrWhiteSpace(latestPrompt))
-            return null;
-
-        var summaryPrompt = string.IsNullOrWhiteSpace(AiSummaryPrompt)
-            ? AiSummaryCommonConfig.DefaultSummaryPrompt
-            : AiSummaryPrompt;
-        return ReplaceSummaryPrompt(latestPrompt, summaryPrompt);
-    }
-
-    private static string ReplaceSummaryPrompt(string prompt, string summaryPrompt)
-    {
-        var normalizedSummaryPrompt = string.IsNullOrWhiteSpace(summaryPrompt)
-            ? AiSummaryCommonConfig.DefaultSummaryPrompt
-            : summaryPrompt.TrimEnd();
-
-        if (string.IsNullOrWhiteSpace(prompt))
-            return normalizedSummaryPrompt;
-
-        using var reader = new StringReader(prompt.Trim());
-        while (reader.ReadLine() is { } line)
-        {
-            if (string.IsNullOrWhiteSpace(line))
-            {
-                var remaining = reader.ReadToEnd().Trim();
-                return string.IsNullOrWhiteSpace(remaining)
-                    ? normalizedSummaryPrompt
-                    : $"{normalizedSummaryPrompt}{Environment.NewLine}{Environment.NewLine}{remaining}";
-            }
-        }
-
-        return normalizedSummaryPrompt;
     }
 }

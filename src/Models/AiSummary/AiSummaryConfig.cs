@@ -12,6 +12,8 @@ public class AiSummaryConfig
 
     public DeepSeekAiSummaryConfig DeepSeek { get; set; } = new();
 
+    public string LocalModelFileName { get; set; } = string.Empty;
+
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     [System.Text.Json.Serialization.JsonPropertyName("proxy")]
     public AiSummaryProxyConfig? LegacyProxy { get; set; }
@@ -25,7 +27,6 @@ public class AiSummaryConfig
             Common.SummaryPrompt = ZhipuAi.LegacySummaryPrompt ?? Common.SummaryPrompt;
             Common.Temperature = ZhipuAi.LegacyTemperature ?? Common.Temperature;
             Common.TimeoutSeconds = ZhipuAi.LegacyTimeoutSeconds ?? Common.TimeoutSeconds;
-            Common.RequestRetryCount = ZhipuAi.LegacyRequestRetryCount ?? Common.RequestRetryCount;
             Common.Stream = ZhipuAi.LegacyStream ?? Common.Stream;
             ZhipuAi.ClearLegacyCommonConfig();
             migrated = true;

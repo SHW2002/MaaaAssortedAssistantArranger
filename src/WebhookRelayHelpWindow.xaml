@@ -56,7 +56,7 @@
         <TextBlock Grid.Row="5"
                    Margin="0,12,0,0"
                    Foreground="{DynamicResource TextSecondary}"
-                   Text="程序会监听当前端口，收到该路径后自动转发到真实企业微信地址，并记录实际 URL 与 Body。"
+                   Text="此共享地址会转发并记录日志。请在各任务配置中复制任务专用地址并填入对应助手，以便关联 AI 总结和日志监听。"
                    TextWrapping="Wrap" />
     </Grid>
 </Window>

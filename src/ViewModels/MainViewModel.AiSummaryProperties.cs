@@ -8,7 +8,8 @@ public partial class MainViewModel
     [
         new(AiSummaryProviderType.ZhipuAi, "智谱AI"),
         new(AiSummaryProviderType.ChatGpt, "ChatGPT"),
-        new(AiSummaryProviderType.DeepSeek, "DeepSeek")
+        new(AiSummaryProviderType.DeepSeek, "DeepSeek"),
+        new(AiSummaryProviderType.Local, "本地模型")
     ];
 
     [ObservableProperty] private bool _aiSummaryEnabled;
@@ -46,8 +47,6 @@ public partial class MainViewModel
     [ObservableProperty] private string _aiSummaryPrompt = string.Empty;
     [ObservableProperty] private double _aiTemperature = 1.0;
     [ObservableProperty] private int _aiTimeoutSeconds = 800;
-    [ObservableProperty] private int _aiRequestRetryCount = 3;
-    [ObservableProperty] private int _aiRequestRetryDelaySeconds = 30;
     [ObservableProperty] private bool _aiStream = true;
 
     partial void OnZhipuProxyEnabledChanged(bool value) =>
@@ -244,6 +243,8 @@ public partial class MainViewModel
     partial void OnSelectedAiSummaryProviderChanged(AiSummaryProviderType value)
     {
         RefreshSelectedAiProviderProperties();
+        OnPropertyChanged(nameof(IsUsingLocalAiSummary));
+        OnPropertyChanged(nameof(IsUsingRemoteAiSummary));
     }
 
     private void RefreshSelectedAiProviderProperties()

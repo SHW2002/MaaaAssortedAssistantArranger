@@ -49,7 +49,7 @@ public class NativeComponentTests
         {
             UseShellExecute = false, CreateNoWindow = true
         })!;
-        var job = ProxyJob.Create();
+        var job = OwnedProcessJob.Create();
         try
         {
             job.Assign(process);

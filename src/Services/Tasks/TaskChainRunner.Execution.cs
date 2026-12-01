@@ -2,7 +2,7 @@ namespace Game_Daily_Routine_Launcher;
 
 public partial class TaskChainRunner
 {
-    private async Task<bool> RunSingleTaskAsync(GameTaskConfig task, CancellationToken ct)
+    private async Task<TaskState> RunSingleTaskAsync(GameTaskConfig task, CancellationToken ct)
     {
         if (task.DelayBeforeStartMs > 0)
         {
@@ -10,6 +10,7 @@ public partial class TaskChainRunner
             TaskStateChanged?.Invoke(task.Id, "Launching");
             await Task.Delay(task.DelayBeforeStartMs, ct);
         }
+        BeginTaskRun(task);
         if (BeforeTaskAsync is not null) await BeforeTaskAsync(ct);
         ct.ThrowIfCancellationRequested();
         TaskStateChanged?.Invoke(task.Id, "Launching");
@@ -126,6 +127,6 @@ public partial class TaskChainRunner
         }
         TaskStateChanged?.Invoke(task.Id, state.ToString());
         if (state == TaskState.Completed) Log($"{task.Name} 已完成。");
-        return state == TaskState.Completed;
+        return state;
     }
 }

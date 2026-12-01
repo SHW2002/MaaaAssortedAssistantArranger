@@ -30,7 +30,8 @@ internal static class OpenAiCompatibleResponseParser
         if (!string.IsNullOrWhiteSpace(result.Content))
             return result.Content.Trim();
 
-        throw CreateNoContentException(providerDisplayName, result.Diagnostic, contentType ?? "未知", json);
+        throw CreateNoContentException(providerDisplayName, result.Diagnostic, contentType ?? "未知", json,
+            result.IsJson || string.IsNullOrWhiteSpace(json));
     }
 
     internal static string ExtractStreamedBody(
@@ -46,6 +47,7 @@ internal static class OpenAiCompatibleResponseParser
         var snapshot = string.Empty;
         var lastDiagnostic = string.Empty;
         var sawFramedData = false;
+        var sawJson = false;
         var sawReasoning = false;
 
         using var reader = new StringReader(body);
@@ -79,6 +81,7 @@ internal static class OpenAiCompatibleResponseParser
         {
             var fullResult = AiResponseJsonParser.Parse(body);
             ThrowForResponseError(fullResult, providerDisplayName);
+            sawJson |= fullResult.IsJson;
             if (!string.IsNullOrWhiteSpace(fullResult.Content))
                 return fullResult.Content.Trim();
             lastDiagnostic = fullResult.Diagnostic;
@@ -89,11 +92,13 @@ internal static class OpenAiCompatibleResponseParser
                 ? "流中仅检测到推理字段"
                 : $"{lastDiagnostic}；流中仅检测到推理字段";
 
-        throw CreateNoContentException(providerDisplayName, lastDiagnostic, contentType, body);
+        throw CreateNoContentException(providerDisplayName, lastDiagnostic, contentType, body,
+            sawFramedData || sawJson || string.IsNullOrWhiteSpace(body));
 
         void Collect(AiResponseParseResult result)
         {
             ThrowForResponseError(result, providerDisplayName);
+            sawJson |= result.IsJson;
             sawReasoning |= result.HasReasoning;
             if (!string.IsNullOrWhiteSpace(result.Diagnostic))
                 lastDiagnostic = result.Diagnostic;
@@ -127,7 +132,8 @@ internal static class OpenAiCompatibleResponseParser
         string providerDisplayName,
         string diagnostic,
         string contentType,
-        string body)
+        string body,
+        bool retryable)
     {
         var details = new List<string>();
         if (!string.IsNullOrWhiteSpace(diagnostic))
@@ -139,7 +145,7 @@ internal static class OpenAiCompatibleResponseParser
             details.Add($"响应开头={BuildSafeExcerpt(body)}");
 
         return new AiSummaryResponseException(
-            $"{providerDisplayName}返回结果中未找到正文（{string.Join("；", details)}）。");
+            $"{providerDisplayName}返回结果中未找到正文（{string.Join("；", details)}）。", retryable);
     }
 
     private static AiSummaryResponseException CreateHtmlResponseException(

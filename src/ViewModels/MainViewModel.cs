@@ -117,7 +117,7 @@ public partial class MainViewModel : ObservableObject
         _aiPromptLogService = new AiPromptLogService();
         _twinkleTrayService = new TwinkleTrayService();
         _webhookRelayService = new WebhookRelayService();
-        _webhookRelayService.TaskLogReceived += () => _chainRunner?.ReportTaskLog();
+        _webhookRelayService.TaskLogReceived += (taskId, rawBody) => _chainRunner?.ReportTaskLog(taskId, rawBody);
         _screenRecordingService = new ScreenRecordingService();
         _screenRecordingService.RecordingFailed += message =>
             AddLog($"录屏失败：{message}");

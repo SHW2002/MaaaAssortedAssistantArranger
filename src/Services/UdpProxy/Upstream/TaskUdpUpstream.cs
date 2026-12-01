@@ -8,12 +8,12 @@ namespace Game_Daily_Routine_Launcher;
 internal sealed class TaskUdpUpstream : IAsyncDisposable
 {
     private readonly Process _process;
-    private readonly ProxyJob _job;
+    private readonly OwnedProcessJob _job;
     private readonly PrivateInstallDirectory _directory;
     public UdpProxyConfig Endpoint { get; }
     public Task Exited { get; }
 
-    private TaskUdpUpstream(Process process, ProxyJob job, PrivateInstallDirectory directory, int port)
+    private TaskUdpUpstream(Process process, OwnedProcessJob job, PrivateInstallDirectory directory, int port)
     {
         _process = process; _job = job; _directory = directory;
         Endpoint = new() { Enabled = true, Socks5Host = "127.0.0.1", Socks5Port = port };
@@ -32,14 +32,14 @@ internal sealed class TaskUdpUpstream : IAsyncDisposable
         if (!File.Exists(binary)) throw new FileNotFoundException("内置任务上游组件缺失，请重新解压完整发布包。", binary);
         reservation.Stop();
         var directory = new PrivateInstallDirectory();
-        ProxyJob? job = null;
+        OwnedProcessJob? job = null;
         Process? process = null;
         TaskUdpUpstream? session = null;
         try
         {
             var config = Path.Combine(directory.Path, "config.json");
             await File.WriteAllTextAsync(config, route.Configuration, cancellationToken).ConfigureAwait(false);
-            job = ProxyJob.Create();
+            job = OwnedProcessJob.Create();
             var info = new ProcessStartInfo(binary)
             {
                 WorkingDirectory = directory.Path, UseShellExecute = false, CreateNoWindow = true,

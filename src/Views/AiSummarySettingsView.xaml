@@ -51,14 +51,25 @@
                               DisplayMemberPath="DisplayName"
                               SelectedValue="{Binding SelectedAiSummaryProvider, UpdateSourceTrigger=PropertyChanged}"
                               Margin="0,0,0,4" />
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="API Key:" VerticalAlignment="Center" Margin="0,0,0,4" />
-                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SelectedAiApiKey, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Margin="0,0,0,4" />
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="API URL:" VerticalAlignment="Center" Margin="0,0,0,4" />
-                    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding SelectedAiApiUrl, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Margin="0,0,0,4" />
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="API Key:" VerticalAlignment="Center" Margin="0,0,0,4"
+                               Visibility="{Binding IsUsingRemoteAiSummary, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SelectedAiApiKey, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Margin="0,0,0,4"
+                             Visibility="{Binding IsUsingRemoteAiSummary, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="API URL:" VerticalAlignment="Center" Margin="0,0,0,4"
+                               Visibility="{Binding IsUsingRemoteAiSummary, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding SelectedAiApiUrl, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Margin="0,0,0,4"
+                             Visibility="{Binding IsUsingRemoteAiSummary, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     <TextBlock Grid.Row="4" Grid.Column="0" Text="模型:" VerticalAlignment="Center" Margin="0,0,0,4" />
-                    <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding SelectedAiModel, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Margin="0,0,0,4" />
-                    <TextBlock Grid.Row="5" Grid.Column="0" Text="系统提示:" VerticalAlignment="Center" Margin="0,0,0,4" />
-                    <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding AiSystemPrompt, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Height="28" Margin="0,0,0,4" />
+                    <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding SelectedAiModel, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Margin="0,0,0,4"
+                             Visibility="{Binding IsUsingRemoteAiSummary, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding InstalledAiModels}"
+                              SelectedItem="{Binding SelectedLocalAiModel, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,4"
+                              ToolTip="从安装目录的 models 文件夹读取 GGUF 模型"
+                              Visibility="{Binding IsUsingLocalAiSummary, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="系统提示:" VerticalAlignment="Center" Margin="0,0,0,4"
+                               Visibility="{Binding IsUsingRemoteAiSummary, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding AiSystemPrompt, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Height="28" Margin="0,0,0,4"
+                             Visibility="{Binding IsUsingRemoteAiSummary, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     <TextBlock Grid.Row="6" Grid.Column="0" Text="总结提示:" VerticalAlignment="Top" Margin="0,4" />
                     <TextBox Grid.Row="6"
                              Grid.Column="1"
@@ -70,7 +81,7 @@
                              Height="44"
                              Margin="0,0,0,4" />
                 </Grid>
-                <StackPanel Margin="0,4,0,8">
+                <StackPanel Margin="0,4,0,8" Visibility="{Binding IsUsingRemoteAiSummary, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <CheckBox Content="使用 HTTP(S) 代理"
                               IsChecked="{Binding SelectedAiProxyEnabled}"
                               VerticalAlignment="Center" />
@@ -117,34 +128,23 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="超时时间:" VerticalAlignment="Center" Margin="0,0,0,4" />
                     <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding AiTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Width="80" HorizontalAlignment="Left" Margin="0,0,16,4" />
-                    <TextBlock Grid.Row="0" Grid.Column="2" Text="Temperature:" VerticalAlignment="Center" Margin="0,0,0,4" />
-                    <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding AiTemperature, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Width="80" HorizontalAlignment="Left" Margin="0,0,0,4" />
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="重试次数:" VerticalAlignment="Center" Margin="0,0,0,4" />
-                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding AiRequestRetryCount, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Width="80" HorizontalAlignment="Left" Margin="0,0,16,4" />
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text="Temperature:" VerticalAlignment="Center" Margin="0,0,0,4"
+                               Visibility="{Binding IsUsingRemoteAiSummary, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding AiTemperature, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Width="80" HorizontalAlignment="Left" Margin="0,0,0,4"
+                             Visibility="{Binding IsUsingRemoteAiSummary, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Text="每个任务最多重试 10 次，间隔 15 秒"
+                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,0,4" />
+                    <TextBlock Grid.Row="1" Grid.Column="2" Text="流式返回:" VerticalAlignment="Center" Margin="0,0,0,4" />
+                    <CheckBox Grid.Row="1" Grid.Column="3" Content="启用" IsChecked="{Binding AiStream}" VerticalAlignment="Center" Margin="0,0,0,4" />
                     <TextBlock Grid.Row="2"
-                               Grid.Column="0"
-                               Text="重试间隔(秒):"
-                               VerticalAlignment="Center"
-                               Margin="0,0,0,4" />
-                    <TextBox Grid.Row="2"
-                             Grid.Column="1"
-                             Text="{Binding AiRequestRetryDelaySeconds, UpdateSourceTrigger=PropertyChanged}"
-                             VerticalContentAlignment="Center"
-                             Width="80"
-                             HorizontalAlignment="Left"
-                             Margin="0,0,16,4" />
-                    <TextBlock Grid.Row="2" Grid.Column="2" Text="流式返回:" VerticalAlignment="Center" Margin="0,0,0,4" />
-                    <CheckBox Grid.Row="2" Grid.Column="3" Content="启用" IsChecked="{Binding AiStream}" VerticalAlignment="Center" Margin="0,0,0,4" />
-                    <TextBlock Grid.Row="3"
                                Grid.Column="0"
                                Text="深度思考:"
                                VerticalAlignment="Center"
                                Visibility="{Binding SelectedAiSummaryProvider, Converter={StaticResource EnumEqualsToVisibility}, ConverterParameter=ZhipuAi}" />
-                    <CheckBox Grid.Row="3"
+                    <CheckBox Grid.Row="2"
                               Grid.Column="1"
                               Content="启用"
                               IsChecked="{Binding ZhipuThinkingEnabled}"
