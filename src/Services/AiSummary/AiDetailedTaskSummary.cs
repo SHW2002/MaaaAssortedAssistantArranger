@@ -18,7 +18,8 @@ internal static class AiDetailedTaskSummary
         只返回一个 JSON 对象，包含 status（字符串）、succeeded（字符串数组）、failed（字符串数组）。
         status 取完美完成、有未完成的项、未完成、无计划、无法判断之一。只有日志明确表明没有计划时才用无计划。
         客户端的已完成、助手的步骤结束或进程退出只表示流程结束。失败后重试，只有日志确认最终成功才记为成功；证据不足时用无法判断。
-        优先采用助手汇总中的逐项成功和失败信息。succeeded 按出现顺序列出明确成功的子任务名，failed 列出最终失败或明确未完成的子任务名。数组里只写名字，每个子任务只按最终结果出现一次。跳过未计划执行的子任务，缺少证据的数组用 []。
+        优先采用助手汇总、Webhook 正文和本地日志中的逐项结果。例如「邮件奖励已领取」应将「领取邮件奖励」放入 succeeded；「任务『咖啡店』运行失败」应将「咖啡店」放入 failed。
+        即使整体状态无法判断，也要将日志中已确认的子任务名放入对应数组。数组里只写名字，每个子任务只按最终结果出现一次。跳过未计划执行的子任务，缺少证据的一侧才用 []。
         JSON 之外不要加任何文字，客户端会添加主任务名、耗时、状态 Emoji 和分行格式。
         """;
 
@@ -56,20 +57,37 @@ internal static class AiDetailedTaskSummary
             !StatusLabels.TryGetValue(result.Status.Trim(), out var label))
             throw InvalidResponse();
 
-        var modelFailed = CleanItems(result.Failed);
-        var modelSucceeded = CleanItems(result.Succeeded);
-        var evidence = ReadExplicitOutcomes(logs ?? []);
-        var failed = evidence.Values.Where(item => !item.Succeeded).Select(item => item.Name)
-            .Concat(modelFailed.Where(item => !evidence.ContainsKey(NormalizeItemName(item)))).ToArray();
-        var failedNames = failed.Select(NormalizeItemName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var succeeded = evidence.Values.Where(item => item.Succeeded).Select(item => item.Name)
-            .Concat(modelSucceeded.Where(item =>
-                !evidence.ContainsKey(NormalizeItemName(item)) && !failedNames.Contains(NormalizeItemName(item)))).ToArray();
+        return Format(result, label, AiTaskOutcomes.Read(logs ?? []));
+    }
 
-        var status = result.Status.Trim();
-        if (evidence.Values.Any(item => !item.Succeeded) && (succeeded.Length > 0 || status is "完美完成" or "无计划"))
+    public static string? FormatFromLogs(IReadOnlyList<string> logs)
+    {
+        var evidence = AiTaskOutcomes.Read(logs);
+        if (evidence.Items.Count == 0)
+            return null;
+        const string unknown = "无法判断";
+        return Format(new(unknown, [], []), StatusLabels[unknown], evidence);
+    }
+
+    private static string Format(DetailedResponse result, string label, AiTaskOutcomes evidence)
+    {
+        var modelFailed = CleanItems(result.Failed!);
+        var modelSucceeded = CleanItems(result.Succeeded!);
+        var failed = evidence.Items.Values.Where(item => !item.Succeeded).Select(item => item.Name)
+            .Concat(modelFailed.Where(item => !evidence.Items.ContainsKey(NormalizeItemName(item)))).ToArray();
+        var failedNames = failed.Select(NormalizeItemName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var succeeded = evidence.Items.Values.Where(item => item.Succeeded).Select(item => item.Name)
+            .Concat(modelSucceeded.Where(item =>
+                !evidence.Items.ContainsKey(NormalizeItemName(item)) && !failedNames.Contains(NormalizeItemName(item)))).ToArray();
+
+        var status = result.Status!.Trim();
+        if (evidence.Items.Values.Any(item => !item.Succeeded) && (succeeded.Length > 0 || status is "完美完成" or "无计划" or "无法判断"))
         {
             label = StatusLabels["有未完成的项"];
+        }
+        else if (evidence.AllCompleted && failed.Length == 0)
+        {
+            label = StatusLabels["完美完成"];
         }
         else if ((status == "完美完成" && failed.Length > 0) ||
                  (status == "无计划" && (succeeded.Length > 0 || failed.Length > 0)))
@@ -102,10 +120,11 @@ internal static class AiDetailedTaskSummary
     private static string[] CleanItems(string?[] items) =>
         items.Where(item => !string.IsNullOrWhiteSpace(item) && !item.Contains('{') && !item.Contains('}'))
             .Select(item => string.Join(' ', item!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+            .Where(AiTaskOutcomes.IsSubtask)
             .DistinctBy(NormalizeItemName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-    private static string NormalizeItemName(string item)
+    internal static string NormalizeItemName(string item)
     {
         var name = new StringBuilder(item.Length);
         foreach (var rune in item.EnumerateRunes())
@@ -114,43 +133,6 @@ internal static class AiDetailedTaskSummary
                 name.Append(rune.ToString());
         }
         return name.Length == 0 ? item : name.ToString();
-    }
-
-    private static Dictionary<string, (string Name, bool Succeeded)> ReadExplicitOutcomes(IReadOnlyList<string> logs)
-    {
-        var outcomes = new Dictionary<string, (string Name, bool Succeeded)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in logs)
-        {
-            foreach (var value in entry.Split('\n'))
-            {
-                var line = value.Trim();
-                var colon = line.AsSpan().IndexOfAny(':', '：');
-                if (colon < 0)
-                    continue;
-
-                var label = line[..colon].TrimEnd();
-                var names = line[(colon + 1)..].Trim();
-                string[] items = label switch
-                {
-                    "✅ 成功指令" or "❌ 失败指令" or "❌️ 失败指令" =>
-                        names.Split([',', '，', '、'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
-                    "任务完成" or "任务失败" => [names],
-                    _ => []
-                };
-                var succeeded = label is "✅ 成功指令" or "任务完成";
-                foreach (var name in items)
-                {
-                    if (name.Length == 0)
-                        continue;
-                    var normalized = NormalizeItemName(name);
-                    if (normalized is "结束进程" or "启动游戏")
-                        continue;
-                    outcomes[normalized] = (name, succeeded);
-                }
-            }
-        }
-
-        return outcomes;
     }
 
     private static AiSummaryResponseException InvalidResponse() =>

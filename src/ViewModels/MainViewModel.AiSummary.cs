@@ -75,7 +75,7 @@ public partial class MainViewModel
             return;
 
         var config = BuildAiSummaryConfig();
-        var tasks = runs.Select(AiTaskSummaryInput.FromRun).ToArray();
+        var tasks = await Task.Run(() => runs.Select(AiTaskSummaryInput.FromRun).ToArray());
         try
         {
             await _aiPromptLogService.WriteAsync(tasks, config.Common.SummaryPrompt);

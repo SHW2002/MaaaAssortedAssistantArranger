@@ -1,6 +1,11 @@
 namespace Game_Daily_Routine_Launcher;
 
-internal sealed record TaskRunResult(string Id, string Name, TimeSpan Duration, TaskState State, IReadOnlyList<LogEntryRecord> Logs);
+internal sealed record TaskRunResult(GameTaskConfig Task, DateTime StartedAt, DateTime FinishedAt, TimeSpan Duration,
+    TaskState State, IReadOnlyList<LogEntryRecord> Logs)
+{
+    public string Id => Task.Id;
+    public string Name => Task.Name;
+}
 
 public partial class TaskChainRunner
 {
@@ -15,7 +20,7 @@ public partial class TaskChainRunner
     {
         lock (_taskLogGate)
         {
-            _currentTaskRun = new TaskRunCapture(task.Id, task.Name, Clock.GetTimestamp());
+            _currentTaskRun = new TaskRunCapture(task, Clock.GetTimestamp(), Clock.GetLocalNow().DateTime);
             _taskRunCaptures.Add(_currentTaskRun);
         }
     }
@@ -25,7 +30,8 @@ public partial class TaskChainRunner
         lock (_taskLogGate)
         {
             var run = _currentTaskRun!;
-            run.Duration = Clock.GetElapsedTime(run.StartedAt);
+            run.Duration = Clock.GetElapsedTime(run.StartTimestamp);
+            run.FinishedAt = Clock.GetLocalNow().DateTime;
             run.State = state;
             _currentTaskRun = null;
         }
@@ -37,7 +43,8 @@ public partial class TaskChainRunner
         {
             TaskRuns = _taskRunCaptures
                 .Where(run => run.State.HasValue)
-                .Select(run => new TaskRunResult(run.Id, run.Name, run.Duration, run.State!.Value, run.Logs.ToArray()))
+                .Select(run => new TaskRunResult(run.Task, run.StartedAt, run.FinishedAt, run.Duration,
+                    run.State!.Value, run.Logs.ToArray()))
                 .ToArray();
             _taskRunCaptures.Clear();
             _currentTaskRun = null;
@@ -59,7 +66,7 @@ public partial class TaskChainRunner
 
         lock (_taskLogGate)
         {
-            var source = _taskRunCaptures.FindLast(run => string.Equals(run.Id, taskId, StringComparison.OrdinalIgnoreCase));
+            var source = _taskRunCaptures.FindLast(run => string.Equals(run.Task.Id, taskId, StringComparison.OrdinalIgnoreCase));
             if (source is null)
                 return;
 
@@ -69,11 +76,12 @@ public partial class TaskChainRunner
         }
     }
 
-    private sealed class TaskRunCapture(string id, string name, long startedAt)
+    private sealed class TaskRunCapture(GameTaskConfig task, long startTimestamp, DateTime startedAt)
     {
-        public string Id { get; } = id;
-        public string Name { get; } = name;
-        public long StartedAt { get; } = startedAt;
+        public GameTaskConfig Task { get; } = task;
+        public long StartTimestamp { get; } = startTimestamp;
+        public DateTime StartedAt { get; } = startedAt;
+        public DateTime FinishedAt { get; set; }
         public TimeSpan Duration { get; set; }
         public TaskState? State { get; set; }
         public List<LogEntryRecord> Logs { get; } = [];

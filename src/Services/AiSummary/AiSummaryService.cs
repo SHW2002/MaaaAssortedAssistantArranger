@@ -108,6 +108,8 @@ public sealed class AiSummaryService
             catch (Exception ex) when (!_shutdown.IsCancellationRequested)
             {
                 onFailure(task, ex);
+                if (format == AiTaskSummaryFormat.Detailed)
+                    status = AiDetailedTaskSummary.FormatFromLogs(task.Logs);
             }
 
             lines.Add(task.FormatReportLine(status, format));

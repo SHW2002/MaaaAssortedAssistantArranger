@@ -109,8 +109,8 @@ public static class AiSummaryPromptLogFormatter
         var builder = new StringBuilder();
         builder.AppendLine($"消息类型：{messageType}");
 
-        if (messageType == "text" &&
-            root.TryGetProperty("text", out var textElement) &&
+        if (messageType is "text" or "markdown" or "markdown_v2" &&
+            root.TryGetProperty(messageType, out var textElement) &&
             TryGetStringProperty(textElement, "content", out var content))
         {
             builder.AppendLine("文本内容：");

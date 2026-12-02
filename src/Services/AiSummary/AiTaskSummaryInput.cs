@@ -11,7 +11,9 @@ internal enum AiTaskSummaryFormat
 internal sealed record AiTaskSummaryInput(string Id, string Name, TimeSpan Duration, TaskState State, string[] Logs)
 {
     public static AiTaskSummaryInput FromRun(TaskRunResult run) =>
-        new(run.Id, run.Name, run.Duration, run.State, run.Logs.Select(AiSummaryPromptLogFormatter.Format).ToArray());
+        new(run.Id, run.Name, run.Duration, run.State, run.Logs
+            .Concat(TaskSummaryLogReader.Read(run.Task, run.StartedAt, run.FinishedAt))
+            .OrderBy(entry => entry.Timestamp).Select(AiSummaryPromptLogFormatter.Format).ToArray());
 
     public string BuildPrompt(string summaryPrompt)
     {
