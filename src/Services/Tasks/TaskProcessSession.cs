@@ -2,10 +2,15 @@ using System.Diagnostics;
 
 namespace Game_Daily_Routine_Launcher;
 
-internal sealed class TaskProcessSession(Process? launched, string monitoredProcessName, string[] relatedProcessNames)
+internal sealed class TaskProcessSession(Process? launched, string monitoredProcessName, string[] relatedProcessNames,
+    string? maaPath = null)
     : ITaskProcessSession
 {
+    private readonly MaaUpdateMonitor? _maa = maaPath is not null && launched is not null
+        ? new(launched, maaPath) : null;
+
     public Task WaitForExitAsync(CancellationToken cancellationToken) =>
+        _maa?.WaitForExitAsync(cancellationToken) ??
         launched?.WaitForExitAsync(cancellationToken) ??
         throw new InvalidOperationException("启动方式未返回程序进程，请填写监控进程以判断任务何时结束。");
 
@@ -14,8 +19,9 @@ internal sealed class TaskProcessSession(Process? launched, string monitoredProc
         var failures = new List<Exception>();
         try
         {
-            if (launched is not null && !launched.HasExited)
-                await KillAndWaitAsync(launched, entireProcessTree: true);
+            var active = _maa is null ? launched : await _maa.GetCleanupTargetAsync();
+            if (active is not null && !active.HasExited)
+                await KillAndWaitAsync(active, entireProcessTree: true);
             else if (monitoredProcessName.Length > 0)
                 await TerminateNamedAsync(monitoredProcessName, entireProcessTree: true);
         }
@@ -60,5 +66,9 @@ internal sealed class TaskProcessSession(Process? launched, string monitoredProc
         }
     }
 
-    public void Dispose() => launched?.Dispose();
+    public void Dispose()
+    {
+        _maa?.Dispose();
+        launched?.Dispose();
+    }
 }

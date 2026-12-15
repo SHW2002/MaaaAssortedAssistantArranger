@@ -19,8 +19,12 @@ public sealed class TaskProcessService(int pollIntervalMs) : ITaskProcessService
             psi.WorkingDirectory = Path.GetDirectoryName(fullPath);
             psi.Arguments = task.ToolArgs;
         }
-        return new TaskProcessSession(Process.Start(psi), TaskProcessNames.WithoutExeExtension(task.GameProcessName),
-            TaskProcessNames.ForCleanup(task.RelatedProcessNames));
+        var monitor = TaskProcessNames.WithoutExeExtension(task.GameProcessName);
+        var followMaa = task.LaunchMode == LaunchMode.File && monitor.Length == 0
+            && string.Equals(task.Id, "maa", StringComparison.OrdinalIgnoreCase)
+            && Path.GetFileName(psi.FileName).Equals("MAA.exe", StringComparison.OrdinalIgnoreCase);
+        return new TaskProcessSession(Process.Start(psi), monitor, TaskProcessNames.ForCleanup(task.RelatedProcessNames),
+            followMaa ? psi.FileName : null);
     }
 
     public async Task WaitForExitAsync(GameTaskConfig task, Action onStarted, CancellationToken cancellationToken)

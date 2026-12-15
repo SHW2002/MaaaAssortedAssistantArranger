@@ -43,6 +43,8 @@ Each task's **配置** button opens its settings:
 
 With the monitored process field blank, MAAA waits for the launched process to exit when log monitoring or additional cleanup is configured. Otherwise it completes the task after launch. For a URI that opens an existing assistant instance, set a monitored process to track completion and include the assistant's process name in the cleanup list if it should close.
 
+For the built-in Arknights task, leave the monitored process blank and keep the default emulator cleanup list to track `MAA.exe` through automatic updates. MAAA waits for the updater and the relaunched assistant from the same installation and includes their time in the task report. If the updater exits without restarting MAA, the task reports a failure.
+
 Only enabled tasks participate in a chain. When the queue finishes, notification and summary settings apply even if the final task timed out or was terminated. Automatic shutdown still requires all tasks to succeed.
 
 For Star Rail, leave **自定义(可空)** empty: the preset targets `StarRail.exe` automatically. The monitored process can be `StarRail`, and the upstream is the actual FlClash SOCKS5/mixed port, for example `127.0.0.1:7890`. **生效进程** previews the exact targets. Keep FlClash running and disable **运行前关闭 FlClash** for this setup.

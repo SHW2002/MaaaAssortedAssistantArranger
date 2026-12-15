@@ -5,16 +5,16 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Game_Daily_Routine_Launcher;
 
-// The job handle belongs only to this application. Closing it (also on a crash)
-// terminates the owned engine without touching an unrelated service or process.
+// Engine jobs terminate their processes on close. Tracking jobs only identify descendants.
 internal sealed class OwnedProcessJob : SafeHandleZeroOrMinusOneIsInvalid
 {
     private OwnedProcessJob() : base(true) { }
 
-    public static OwnedProcessJob Create()
+    public static OwnedProcessJob Create(bool killOnClose = true)
     {
         var job = CreateJobObject(IntPtr.Zero, null);
         if (job.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (!killOnClose) return job;
         var info = new ExtendedLimits { BasicLimitInformation = new BasicLimits { LimitFlags = 0x2000 } };
         if (SetInformationJobObject(job, 9, ref info, Marshal.SizeOf<ExtendedLimits>())) return job;
         var error = Marshal.GetLastWin32Error();
@@ -27,6 +27,9 @@ internal sealed class OwnedProcessJob : SafeHandleZeroOrMinusOneIsInvalid
         if (!AssignProcessToJobObject(this, process.Handle))
             throw new Win32Exception(Marshal.GetLastWin32Error(), "无法绑定子进程的退出清理，请检查外层沙箱或 Job 限制。");
     }
+
+    public bool Contains(Process process) =>
+        IsProcessInJob(process.SafeHandle, this, out var belongs) && belongs;
 
     protected override bool ReleaseHandle() => CloseHandle(handle);
 
@@ -64,6 +67,10 @@ internal sealed class OwnedProcessJob : SafeHandleZeroOrMinusOneIsInvalid
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool AssignProcessToJobObject(OwnedProcessJob job, IntPtr process);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsProcessInJob(SafeProcessHandle process, OwnedProcessJob job,
+        [MarshalAs(UnmanagedType.Bool)] out bool belongs);
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CloseHandle(IntPtr handle);
